@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         c411-theme
 // @namespace    https://github.com/CaptnAdhok/send2seed
-// @version      1.9.0
-// @description  Thème pour C411 : accent oklch + shift de teinte, mode clair/sombre, thèmes UI complets (Nord, Catppuccin, Solarized, Dracula…), coins arrondis/pointus, suspendu pendant les thèmes saisonniers du site ; boutons dans l'entête.
+// @version      2.1.0
+// @description  Thème pour C411 : accent oklch + shift de teinte, mode clair/sombre, thèmes UI complets (Nord, Catppuccin, Solarized…), menu Réglages (saison, coins, Forum, raccourcis Torrents, accent, thèmes), suspendu pendant les thèmes saisonniers du site ; un bouton dans l'entête.
 // @author       CaptnAdhok
 // @match        https://*.c411.org/*
 // @match        https://c411.org/*
@@ -33,8 +33,6 @@
     return !!GM_getValue('lightMode', false);
   }
 
-  let lightBtn = null;
-
   function applyLightMode(on) {
     const html = document.documentElement;
     if (!html) return;
@@ -46,22 +44,19 @@
       if (!html.classList.contains('dark')) html.classList.add('dark');
     }
     try { localStorage.setItem('nuxt-color-mode', on ? 'light' : 'dark'); } catch (e) { /* sans localStorage, la classe seule suffit */ }
-    refreshLightBtn();
   }
 
   function toggleLightMode() {
     const on = !isLightMode();
     GM_setValue('lightMode', on);
+    // Exclusion mutuelle : le clair coupe le thème saisonnier du site
+    // (la saison a sa propre DA, sombre, et prime tant qu'elle est affichée).
+    if (on && isSeasonalActive()) {
+      GM_setValue('seasonalOff', true);
+      applySeasonalOff(true);
+    }
     applyLightMode(on);
     refreshAccentStyles(); // régénère l'accent (remappage clair) et le hue-shift
-  }
-
-  function refreshLightBtn() {
-    if (!lightBtn) return;
-    const on = isLightMode();
-    lightBtn.innerHTML = on ? ICON_MOON : ICON_SUN; // l'icône montre l'action : soleil = passer en clair
-    lightBtn.title = on ? 'Thème sombre' : 'Thème clair';
-    lightBtn.setAttribute('aria-label', lightBtn.title);
   }
 
   // Icônes soleil/lune (Heroicons, tracé stroke 1.5 — style du site)
@@ -69,11 +64,6 @@
     '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/>' +
-    '</svg>';
-  const ICON_MOON =
-    '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
-    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/>' +
     '</svg>';
 
   // Amorçage au plus tôt (document-start) : le script inline
@@ -127,7 +117,6 @@
     return !!GM_getValue('sharpCorners', false);
   }
 
-  let cornersBtn = null;
   let sharpStyleEl = null;
 
   function applySharpCorners(on) {
@@ -147,34 +136,27 @@
       sharpStyleEl.remove();
       sharpStyleEl = null;
     }
-    refreshCornersBtn();
   }
 
   function toggleSharpCorners() {
     const on = !isSharpCorners();
     GM_setValue('sharpCorners', on);
+    // Exclusion mutuelle : les coins pointus coupent le thème
+    // saisonnier du site (la saison impose sa propre DA, avec ses
+    // propres arrondis, tant qu'elle est affichée).
+    if (on && isSeasonalActive()) {
+      GM_setValue('seasonalOff', true);
+      applySeasonalOff(true);
+    }
     applySharpCorners(on);
     // Pas de toast : l'effet est immédiatement visible sur la page.
   }
 
-  function refreshCornersBtn() {
-    if (!cornersBtn) return;
-    const on = isSharpCorners();
-    cornersBtn.innerHTML = on ? ICON_CIRCLE : ICON_SQUARE; // l'icône montre l'action
-    cornersBtn.title = on ? 'Coins arrondis' : 'Coins pointus';
-    cornersBtn.setAttribute('aria-label', cornersBtn.title);
-  }
-
-  // Icônes carré / cercle (Heroicons « stop » / « circle », tracé stroke 1.5)
+  // Icône carré (Heroicons « stop », tracé stroke 1.5) — ligne « coins pointus » du menu Réglages
   const ICON_SQUARE =
     '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M5.25 7.5A2.25 2.25 0 0 1 7.5 5.25h9a2.25 2.25 0 0 1 2.25 2.25v9a2.25 2.25 0 0 1-2.25 2.25h-9a2.25 2.25 0 0 1-2.25-2.25v-9Z"/>' +
-    '</svg>';
-  const ICON_CIRCLE =
-    '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
-    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="9"/>' +
     '</svg>';
 
   const UI_THEMES = [
@@ -389,22 +371,12 @@
     return lines.length ? '\n    ' + lines.join('\n    ') : '';
   }
 
-  let themesBtn = null;
-
   function applyUiTheme(id) {
     GM_setValue('uiTheme', id || '');
     refreshAccentStyles(); // la DA complète est régénérée (blocs dark + light)
-    refreshThemesBtn();
   }
 
-  function refreshThemesBtn() {
-    if (!themesBtn) return;
-    const t = activeUiTheme();
-    themesBtn.title = t ? 'Thèmes UI — ' + t.label + ' actif' : 'Thèmes UI';
-    themesBtn.setAttribute('aria-label', themesBtn.title);
-  }
-
-  // Icône palette (Heroicons « swatch », tracé stroke 1.5)
+  // Icône palette (Heroicons « swatch », tracé stroke 1.5) — ligne « Thèmes UI » du menu Réglages
   const ICON_SWATCH =
     '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -680,13 +652,12 @@
     GM_setValue('accentColor', hex);
     if (activeThemeId()) GM_setValue('uiTheme', '');
     applyAccent(hex);
-    refreshThemesBtn();
   }
 
   // Un thème saisonnier actif a sa propre DA (palette, logo,
   // décor) : l'accent custom est suspendu tant qu'il est affiché
   // à l'écran. Il revient dès que le thème saisonnier disparaît
-  // (coupé via le bouton étincelles, ou fin de saison côté site).
+  // (coupé via les Réglages, ou fin de saison côté site).
   function isSeasonalActive() {
     try {
       return currentThemeClasses().length > 0 || themedLogoImgs().length > 0;
@@ -798,7 +769,6 @@
   const LOGO_N = 'logo-md.png';
   const THEME_CLASS_RE = /^theme-[a-z0-9-]+$/;
   let seasonalOffStyleEl = null;
-  let seasonalBtn = null;
   let seasonalApplying = false;
   let savedThemeClasses = [];
   const logoMemory = new WeakMap(); // img -> { src, srcset } d'origine
@@ -891,20 +861,31 @@
         (savedThemeClasses.length ? savedThemeClasses : currentThemeClasses())
           .forEach((c) => { if (!html.classList.contains(c)) html.classList.add(c); });
         restoreLogos();
+        // La saison (ré)affichée prime : on coupe le mode clair et
+        // les coins pointus — sa DA de saison est autonome, sombre,
+        // et définit ses propres arrondis.
+        enforceSeasonPriority();
       }
     } finally {
       seasonalApplying = false;
     }
-    refreshSeasonalBtn();
     refreshAccentStyles(); // suspend/relance l'accent selon l'état saisonnier
   }
 
-  function refreshSeasonalBtn() {
-    if (!seasonalBtn) return;
-    const off = isSeasonalOff();
-    seasonalBtn.style.opacity = off ? '.5' : '1';
-    seasonalBtn.title = off ? 'Réactiver le thème saisonnier du site' : 'Désactiver le thème saisonnier du site';
-    seasonalBtn.setAttribute('aria-label', seasonalBtn.title);
+  // Utilisée partout où une saison se met à l'écran (réactivation
+  // manuelle, ou saison posée par le site lui-même) : le clair et
+  // les coins pointus ne cohabitent jamais avec un thème saisonnier.
+  function enforceSeasonPriority() {
+    if (isSeasonalActive()) {
+      if (isLightMode()) {
+        GM_setValue('lightMode', false);
+        applyLightMode(false);
+      }
+      if (isSharpCorners()) {
+        GM_setValue('sharpCorners', false);
+        applySharpCorners(false);
+      }
+    }
   }
 
   function toggleSeasonal() {
@@ -933,15 +914,26 @@
     //   (classe .theme-* ou logo thématique réapparus)
     // - pendant l'action (seasonalApplying), l'observer s'ignore
     // - debounce 80 ms pour grouper les rafales de mutations
+    // Dans l'autre sens : le site vient de poser une saison alors
+    // que le mode clair ou les coins pointus sont actifs → la saison
+    // prime, on les coupe (une seule fois grâce au debounce).
     let fixTimer = null;
-    const mo = new MutationObserver(() => {
-      if (!isSeasonalOff() || seasonalApplying) return;
-      if (!seasonalNeedsFix()) return;
+    const fix = (run) => {
       if (fixTimer) return;
       fixTimer = setTimeout(() => {
         fixTimer = null;
-        if (isSeasonalOff() && !seasonalApplying && seasonalNeedsFix()) applySeasonalOff(true);
+        if (seasonalApplying) return;
+        run();
       }, 80);
+    };
+    const mo = new MutationObserver(() => {
+      if (seasonalApplying) return;
+      if (isSeasonalOff()) {
+        if (!seasonalNeedsFix()) return;
+        fix(() => { if (isSeasonalOff() && !seasonalApplying && seasonalNeedsFix()) applySeasonalOff(true); });
+      } else if ((isLightMode() || isSharpCorners()) && seasonalNeedsFix()) {
+        fix(enforceSeasonPriority);
+      }
     });
     const start = () => {
       if (!document.body) {
@@ -950,6 +942,11 @@
       }
       mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
       mo.observe(document.body, { childList: true, subtree: true });
+      // Une saison déjà posée avant notre écoute (rendu serveur) :
+      // elle prime aussi sur le clair et les coins pointus.
+      if (!isSeasonalOff() && (isLightMode() || isSharpCorners()) && seasonalNeedsFix()) {
+        fix(enforceSeasonPriority);
+      }
     };
     start();
   }
@@ -957,10 +954,11 @@
   // ============================================================
   // Panneau déroulant + boutons intégrés à l'entête
   // ------------------------------------------------------------
-  // Les boutons sont insérés dans la rangée d'icônes de l'entête
-  // (juste après messages/notifications) en réutilisant les classes
-  // utilitaires des boutons du site : le style (taille, arrondi,
-  // hover, mode sombre, accent) suit automatiquement le thème.
+  // Le bouton Réglages est inséré dans la rangée d'icônes de
+  // l'entête (juste après messages/notifications) en réutilisant
+  // les classes utilitaires des boutons du site : le style
+  // (taille, arrondi, hover, mode sombre, accent) suit
+  // automatiquement le thème.
   // ============================================================
 
   const PRESETS = [
@@ -971,27 +969,44 @@
   let panelEl = null;
   let openPanelId = null;
 
-  // Palette du panneau/toast selon le mode du site : nos éléments
-  // flottants suivent la DA (sombre : gris anthracite ; clair :
-  // blanc cassé) au lieu de rester figés en sombre.
+  // Palette du panneau/toast : variables du site (--ui-*). Elles
+  // suivent automatiquement le mode sombre/clair, les thèmes UI et
+  // l'accent — nos éléments flottants ne font qu'obéir à la DA en
+  // vigueur, exactement comme les menus messages/notifications.
   function uiColors() {
-    return isLightMode() ? {
-      bg: '#ffffff', text: '#26272b', dim: '#5b5e66', border: '#d8dadf',
-      noteBg: '#f1f2f4', btnBorder: '#c9ccd2', close: '#8a8b92', closeHover: '#26272b',
-      presetBorder: 'rgba(0,0,0,.18)', shadow: '0 8px 40px rgba(0,0,0,.14)',
-      toastBg: '#ffffff', toastText: '#26272b', toastShadow: '0 4px 20px rgba(0,0,0,.18)',
-    } : {
-      bg: '#1e1f24', text: '#e8e8ea', dim: '#b6b7bd', border: '#3a3b42',
-      noteBg: '#2a2b31', btnBorder: '#4a4b52', close: '#8a8b92', closeHover: '#e8e8ea',
-      presetBorder: 'rgba(255,255,255,.2)', shadow: '0 8px 40px rgba(0,0,0,.5)',
-      toastBg: '#111111', toastText: '#ffffff', toastShadow: '0 4px 20px rgba(0,0,0,.4)',
+    return {
+      bg: 'var(--ui-bg)', text: 'var(--ui-text)', dim: 'var(--ui-text-muted)',
+      border: 'var(--ui-border)', noteBg: 'var(--ui-bg-muted)', btnBorder: 'var(--ui-border)',
+      close: 'var(--ui-text-dimmed)', closeHover: 'var(--ui-text)', presetBorder: 'var(--ui-border)',
     };
   }
 
-  function makePanelHead(title) {
+  // Classes des menus déroulants du site (messages/notifications) :
+  // Popover Nuxt UI par défaut + habillage du site. Le panneau et
+  // le toast du script adoptent exactement ce style — fond, ring,
+  // ombre « menu » en sombre, arrondi — dans tous les modes.
+  const SITE_PANEL_CLASS = 'bg-default text-default shadow-lg rounded-xl ring ring-default dark:bg-menu-dark dark:shadow-menu';
+
+  // Titre du panneau + ✕. Avec back=true, un « ‹ » ramène au
+  // menu Réglages (les panneaux accent/thèmes en sont des sections).
+  function makePanelHead(title, back) {
     const c = uiColors();
     const head = document.createElement('div');
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;';
+    if (back) {
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.textContent = '‹';
+      backBtn.title = 'Retour aux réglages';
+      backBtn.setAttribute('aria-label', 'Retour aux réglages');
+      backBtn.style.cssText =
+        'width:26px;height:26px;border:none;border-radius:6px;background:transparent;color:' + c.close + ';' +
+        'cursor:pointer;font-size:17px;line-height:1;padding:0;flex:0 0 auto;';
+      backBtn.addEventListener('mouseenter', () => { backBtn.style.color = c.closeHover; });
+      backBtn.addEventListener('mouseleave', () => { backBtn.style.color = c.close; });
+      backBtn.addEventListener('click', () => { openPanel('tweaks', tweaksPanel); });
+      head.appendChild(backBtn);
+    }
     const label = document.createElement('div');
     label.style.cssText = 'font-weight:600;font-size:14px;';
     label.textContent = title;
@@ -1019,14 +1034,15 @@
     if (panelEl && openPanelId === id) { closePanel(); return; }
     closePanel();
     openPanelId = id;
-    const c = uiColors();
     panelEl = document.createElement('div');
     panelEl.id = 'send2seed-panel';
+    // Style des menus déroulants du site (cf. SITE_PANEL_CLASS) ;
+    // le reste n'est que positionnement/animation.
+    panelEl.className = SITE_PANEL_CLASS;
     panelEl.style.cssText =
-      'position:fixed;top:' + headerOffset() + 'px;right:20px;background:' + c.bg + ';color:' + c.text + ';' +
-      'border:1px solid ' + c.border + ';border-radius:12px;padding:18px;width:280px;max-width:calc(100vw - 40px);' +
+      'position:fixed;top:' + headerOffset() + 'px;right:20px;padding:18px;width:280px;max-width:calc(100vw - 40px);' +
       'max-height:calc(100vh - 90px);overflow:auto;' +
-      'box-shadow:' + c.shadow + ';z-index:2147483647;font-family:system-ui,sans-serif;' +
+      'z-index:2147483647;' +
       'transform-origin:top right;transform:translateY(-8px) scale(.95);opacity:0;' +
       'transition:transform .18s ease,opacity .18s ease;';
     build(panelEl);
@@ -1049,14 +1065,14 @@
 
   function accentPanel(box) {
     const c = uiColors();
-    box.appendChild(makePanelHead("Couleur d'accent"));
+    box.appendChild(makePanelHead("Couleur d'accent", true));
 
     if (isSeasonalActive()) {
       const note = document.createElement('div');
       note.style.cssText =
         'font-size:12px;line-height:1.4;color:' + c.dim + ';background:' + c.noteBg + ';' +
         'border-radius:8px;padding:8px 10px;margin-bottom:14px;';
-      note.textContent = '✨ Thème saisonnier du site actif : la couleur custom est suspendue le temps de la saison. Coupe-le (bouton étincelles) pour appliquer ta couleur.';
+      note.textContent = '✨ Thème saisonnier du site actif : la couleur custom est suspendue le temps de la saison. Coupe-le (‹ Réglages → Thème saisonnier) pour appliquer ta couleur.';
       box.appendChild(note);
     } else if (activeUiTheme()) {
       const note = document.createElement('div');
@@ -1122,7 +1138,6 @@
     resetBtn.addEventListener('click', () => {
       GM_setValue('accentColor', '');
       if (activeThemeId()) GM_setValue('uiTheme', ''); // retour au vert = retour au site, tout court
-      refreshThemesBtn();
       clearAccent(); // toutes nos surcharges vivent dans nos <style> : pas de rechargement nécessaire
       closePanel();
       // Pas de toast : le retour au vert est immédiatement visible.
@@ -1136,7 +1151,7 @@
   // thème actif le désactive.
   function themesPanel(box) {
     const c = uiColors();
-    box.appendChild(makePanelHead('Thèmes UI'));
+    box.appendChild(makePanelHead('Thèmes UI', true));
 
     const note = document.createElement('div');
     note.style.cssText =
@@ -1144,7 +1159,7 @@
       'border-radius:8px;padding:8px 10px;margin-bottom:12px;';
     note.textContent =
       isSeasonalActive()
-        ? '✨ Thème saisonnier du site actif : les thèmes UI sont suspendus le temps de la saison (bouton étincelles pour la couper).'
+        ? '✨ Thème saisonnier du site actif : les thèmes UI sont suspendus le temps de la saison (‹ Réglages → Thème saisonnier pour la couper).'
         : 'Un thème repeint toute la DA du site (fonds, textes, menus, dégradé) avec sa palette, en clair comme en sombre.';
     box.appendChild(note);
 
@@ -1192,6 +1207,120 @@
   }
 
   // ------------------------------------------------------------
+  // Menu Réglages : bascules regroupant tout ce qui n'est ni un
+  // accent ni un thème UI — mode clair, thème saisonnier, coins
+  // pointus, Forum dans l'entête, raccourcis Torrents. Chaque
+  // ligne = icône + libellé + interrupteur façon Switch Nuxt UI,
+  // alimenté par les variables du site (--ui-primary suit
+  // l'accent/thème actif).
+  // ------------------------------------------------------------
+
+  function makeSwitch(getOn, onToggle) {
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.setAttribute('role', 'switch');
+    const knob = document.createElement('span');
+    knob.style.cssText =
+      'position:absolute;top:1px;left:1px;width:16px;height:16px;border-radius:999px;' +
+      'background:#fff;transition:transform .15s ease;';
+    sw.appendChild(knob);
+    sw._paint = () => {
+      const on = getOn();
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+      sw.style.cssText =
+        'flex:0 0 auto;margin-left:auto;width:36px;height:20px;border-radius:999px;position:relative;' +
+        'cursor:pointer;transition:background .15s ease;border:none;padding:0;' +
+        'background:' + (on ? 'var(--ui-primary)' : 'var(--ui-bg-accented)') + ';';
+      knob.style.transform = on ? 'translateX(16px)' : 'translateX(0)';
+    };
+    sw.addEventListener('click', (e) => {
+      e.stopPropagation(); // la ligne ne doit pas retoggle derrière nous
+      onToggle();
+      sw._paint();
+    });
+    sw._paint();
+    return sw;
+  }
+
+  function makeToggleRow(icon, label, getOn, onToggle) {
+    // div (et non button) : l'interrupteur est lui-même un button
+    const row = document.createElement('div');
+    // Mêmes classes que les items des menus du site : hover, arrondi
+    // (suivi par --ui-radius → les coins pointus l'affectent aussi).
+    row.className = 'w-full flex items-center gap-3 px-2.5 py-2 rounded-lg transition-colors hover:bg-muted cursor-pointer';
+    const iconSpan = document.createElement('span');
+    iconSpan.innerHTML = icon;
+    const labelDiv = document.createElement('span');
+    labelDiv.style.cssText = 'font-size:13px;';
+    labelDiv.textContent = label;
+    const sw = makeSwitch(getOn, onToggle);
+    row.append(iconSpan, labelDiv, sw);
+    // Toute la ligne est cliquable ; le switch se gère lui-même
+    row.addEventListener('click', (e) => {
+      if (e.target === sw || (e.target && sw.contains(e.target))) return;
+      onToggle();
+      sw._paint();
+    });
+    return row;
+  }
+
+  function tweaksPanel(box) {
+    box.appendChild(makePanelHead('Réglages'));
+
+    const rows = [
+      [ICON_SUN, 'Thème clair', isLightMode, toggleLightMode],
+      [ICON_SPARKLES, 'Thème saisonnier du site', () => !isSeasonalOff(), toggleSeasonal],
+      [ICON_SQUARE, 'Coins pointus', isSharpCorners, toggleSharpCorners],
+      [ICON_CHAT, 'Forum dans l\u2019entête', isForumMove, toggleForumMove],
+      [ICON_SQUARES, 'Raccourcis Torrents dans la barre', isTorrentsMove, toggleTorrentsMove],
+    ];
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;';
+    for (const [icon, label, getOn, onToggle] of rows) {
+      wrap.appendChild(makeToggleRow(icon, label, getOn, onToggle));
+    }
+    box.appendChild(wrap);
+
+    // Sections accent et thèmes UI : ouvertes dans le même panneau
+    // (bouton « ‹ » pour revenir aux réglages).
+    const divider = document.createElement('div');
+    divider.style.cssText = 'border-top:1px solid var(--ui-border);margin:10px 0;';
+    box.appendChild(divider);
+
+    const navRows = [
+      [ICON_DROPLET, 'Couleur d\u2019accent', () => openPanel('accent', accentPanel)],
+      [ICON_SWATCH, 'Thèmes UI', () => openPanel('themes', themesPanel)],
+    ];
+    const navWrap = document.createElement('div');
+    navWrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;';
+    for (const [icon, label, open] of navRows) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'w-full flex items-center gap-3 px-2.5 py-2 rounded-lg transition-colors hover:bg-muted text-left';
+      const iconSpan = document.createElement('span');
+      iconSpan.innerHTML = icon;
+      const labelDiv = document.createElement('span');
+      labelDiv.style.cssText = 'font-size:13px;';
+      labelDiv.textContent = label;
+      const chev = document.createElement('span');
+      chev.style.cssText = 'margin-left:auto;color:var(--ui-text-dimmed);display:flex;';
+      chev.innerHTML = ICON_CHEVRON_RIGHT_S;
+      row.append(iconSpan, labelDiv, chev);
+      row.addEventListener('click', open);
+      navWrap.appendChild(row);
+    }
+    box.appendChild(navWrap);
+
+    const note = document.createElement('div');
+    note.style.cssText =
+      'font-size:12px;line-height:1.4;color:var(--ui-text-muted);background:var(--ui-bg-muted);' +
+      'border-radius:8px;padding:8px 10px;margin-top:12px;';
+    note.textContent =
+      'Le thème saisonnier prime : l\u2019activer coupe le mode clair et les coins pointus, et inversement.';
+    box.appendChild(note);
+  }
+
+  // ------------------------------------------------------------
   // Boutons d'entête : mêmes classes utilitaires que les boutons
   // du site (w-9 h-9, rounded-lg, text-default, hover:bg-muted,
   // dark:hover:bg-emerald-900/40) — elles existent dans le CSS
@@ -1207,8 +1336,8 @@
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M12 3.5c3.2 3.6 5.5 6.3 5.5 9.3a5.5 5.5 0 0 1-11 0c0-3 2.3-5.7 5.5-9.3Z"/></svg>';
 
-  // Étincelles — icône du toggle des thèmes saisonniers (tracé
-  // Heroicons « sparkles », dans le style des icônes du site)
+  // Étincelles — icône de la ligne « thème saisonnier » du menu
+  // Réglages (tracé Heroicons « sparkles », style des icônes du site)
   const ICON_SPARKLES =
     '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -1218,79 +1347,261 @@
   let uiObserver = null;
   let uiDismissBound = false;
 
+  // Fabrique d'icônes Heroicons dans le style du site (stroke 1.5)
+  function heroIcon(d, cls) {
+    return '<svg viewBox="0 0 24 24" class="' + (cls || 'w-5 h-5') + '" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  }
+
+  // Réglages (Heroicons « adjustments-horizontal »)
+  const ICON_ADJUST = heroIcon('M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75');
+
+  // Forum (Heroicons « chat-bubble-left-right ») : w-4 dans la barre (comme les triggers), w-5 dans le menu Réglages
+  const CHAT_D = 'M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 0 1-.825-.242m9.345-8.334a2.126 2.126 0 0 0-.476-.095 48.64 48.64 0 0 0-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0 0 11.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155';
+  const ICON_CHAT = heroIcon(CHAT_D);
+  const ICON_CHAT_S = heroIcon(CHAT_D, 'w-4 h-4');
+
+  // Raccourcis Torrents (Heroicons « squares-2x2 », « sun », « heart »)
+  const SQUARES_D = 'M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z';
+  const ICON_SQUARES = heroIcon(SQUARES_D);
+  const ICON_SQUARES_S = heroIcon(SQUARES_D, 'w-4 h-4');
+  const HEART_D = 'M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z';
+  const ICON_HEART_S = heroIcon(HEART_D, 'w-4 h-4');
+  const SUN_D = 'M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z';
+  const ICON_SUN_S = heroIcon(SUN_D, 'w-4 h-4');
+  // Chevron droit — indique les sections ouvertes depuis les Réglages
+  const ICON_CHEVRON_RIGHT_S = heroIcon('m8.25 4.5 7.5 7.5-7.5 7.5', 'w-4 h-4');
+
+  // ------------------------------------------------------------
+  // Tweaks d'interface (v2.0) : lien Forum sorti du menu
+  // « Communauté » vers l'entête, et raccourcis Torrents (icônes
+  // seules) sortis du menu « Torrents » vers la barre. Les items
+  // d'origine sont recréés côté script (les panneaux du site ne
+  // rendent leur contenu qu'à l'ouverture) et masqués par CSS au
+  // sein des popovers uniquement ([data-reka-popper-content-wrapper])
+  // — le menu mobile garde donc toutes ses entrées.
+  // ------------------------------------------------------------
+
+  function isForumMove() {
+    return !!GM_getValue('forumMove', false);
+  }
+
+  function isTorrentsMove() {
+    return !!GM_getValue('torrentsMove', false);
+  }
+
+  // Style du trigger « Torrents » du site, réutilisé pour le lien Forum
+  const NAV_LINK_CLASS =
+    'flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-default rounded-lg ' +
+    'transition-colors hover:text-highlighted dark:hover:text-white hover:bg-muted';
+
+  // Chips du menu Torrents du site, réutilisées telles quelles
+  const TORRENT_SHORTCUTS = [
+    { id: 'send2seed-torrents-all', href: '/torrents', title: 'Tous les torrents',
+      chip: 'bg-emerald-500/10 text-emerald-500', icon: ICON_SQUARES_S },
+    { id: 'send2seed-torrents-today', href: '/torrents/today', title: 'Torrents du jour',
+      chip: 'bg-gradient-to-br from-amber-400/20 to-orange-500/20 text-amber-500', icon: ICON_SUN_S },
+    { id: 'send2seed-torrents-palli', href: '/torrents/palliative-care', title: 'Soins palliatifs',
+      chip: 'bg-gradient-to-br from-rose-400/20 to-pink-500/20 text-rose-500', icon: ICON_HEART_S },
+  ];
+
+  let tweaksStyleEl = null;
+
+  function refreshTweaksStyle() {
+    const parts = ['.send2seed-tbtn:hover { filter: brightness(1.3); }'];
+    if (isForumMove()) {
+      parts.push('[data-reka-popper-content-wrapper] a[href="/forum"] { display: none !important; }');
+    }
+    if (isTorrentsMove()) {
+      parts.push(
+        '[data-reka-popper-content-wrapper] a[href="/torrents/today"] { display: none !important; }',
+        '[data-reka-popper-content-wrapper] a[href="/torrents/palliative-care"] { display: none !important; }',
+        // l'item « Tous les torrents » (gap-3) sans toucher au trigger (gap-1.5)
+        '[data-reka-popper-content-wrapper] a[href="/torrents"].gap-3 { display: none !important; }',
+        // le séparateur entre raccourcis et catégories devenait une barre
+        // orpheline en tête de menu : on le retire aussi (le même div
+        // n'existe que dans le menu Torrents et le tiroir mobile — ce
+        // sélecteur, scopé aux popovers, ne touche donc que le menu)
+        '[data-reka-popper-content-wrapper] .my-2.border-t.border-muted { display: none !important; }'
+      );
+    }
+    if (!tweaksStyleEl) {
+      tweaksStyleEl = document.createElement('style');
+      tweaksStyleEl.id = 'send2seed-tweaks';
+      (document.head || document.documentElement).appendChild(tweaksStyleEl);
+    }
+    tweaksStyleEl.textContent = parts.join('\n');
+  }
+
+  // Un re-render Vue (changement de page) peut vider nos ancres de
+  // leur contenu ou les déplacer : un nœud est sain seulement s'il
+  // a conservé son icône ET son parent attendu.
+  function tweakNodeHealthy(el, parent) {
+    return !!(el && el.parentElement === parent && el.querySelector('svg'));
+  }
+
+  function injectForumLink() {
+    const btn = document.querySelector('header button[aria-label="Communauté"]');
+    if (!btn || !btn.parentElement) return;
+    const existing = document.getElementById('send2seed-forum-link');
+    // sain ET bien placé (juste après le bouton Communauté) : rien
+    // à faire ; sinon on le refait — un re-render peut le vider de
+    // son icône ou le déplacer dans la rangée
+    if (existing && tweakNodeHealthy(existing, btn.parentElement) && existing.previousElementSibling === btn) return;
+    if (existing) existing.remove();
+    const a = document.createElement('a');
+    a.id = 'send2seed-forum-link';
+    a.href = '/forum';
+    a.title = 'Forum';
+    a.setAttribute('aria-label', 'Forum');
+    a.className = NAV_LINK_CLASS;
+    // Le libellé se replie avec l'entête comme celui de « Communauté »
+    a.innerHTML = ICON_CHAT_S + '<span class="fold-hide-community-label">Forum</span>';
+    btn.parentElement.insertBefore(a, btn.nextSibling);
+  }
+
+  function removeForumLink() {
+    const el = document.getElementById('send2seed-forum-link');
+    if (el) el.remove();
+  }
+
+  // Le vrai trigger « Torrents » du site. Attention : notre propre
+  // raccourci « Tous » porte aussi href="/torrents" et se place
+  // AVANT lui dans l'entête — il faut donc l'exclure, sinon un
+  // querySelector naïf renvoie notre ancre et les re-injections
+  // déraillent (mauvais ordre, position perdue).
+  function torrentsTrigger() {
+    return Array.from(document.querySelectorAll('header a[href="/torrents"]'))
+      .find((a) => !(a.id || '').startsWith('send2seed-')) || null;
+  }
+
+  function injectTorrentButtons() {
+    const trigger = torrentsTrigger();
+    if (!trigger || !trigger.parentElement) return;
+    for (const t of TORRENT_SHORTCUTS) {
+      let a = document.getElementById(t.id);
+      // nœud cassé par un re-render (icône perdue, parent changé) : on le refait
+      if (a && !tweakNodeHealthy(a, trigger.parentElement)) {
+        a.remove();
+        a = null;
+      }
+      if (!a) {
+        a = document.createElement('a');
+        a.id = t.id;
+        a.href = t.href;
+        a.title = t.title;
+        a.setAttribute('aria-label', t.title);
+        // mr-1 : un peu d'air entre les icônes (le site espace par le
+        // padding de ses triggers ; nos boutons compacts en ont besoin)
+        a.className = 'flex items-center justify-center w-9 h-9 mr-1 rounded-lg transition-colors send2seed-tbtn ' + t.chip;
+        a.innerHTML = t.icon;
+      }
+      // toujours repositionner avant le trigger : un patch Vue peut
+      // les avoir déplacés dans la rangée
+      trigger.parentElement.insertBefore(a, trigger);
+    }
+  }
+
+  function removeTorrentButtons() {
+    for (const t of TORRENT_SHORTCUTS) {
+      const el = document.getElementById(t.id);
+      if (el) el.remove();
+    }
+  }
+
+  function applyForumMove(on) {
+    if (on) injectForumLink(); else removeForumLink();
+    refreshTweaksStyle();
+  }
+
+  function applyTorrentsMove(on) {
+    if (on) injectTorrentButtons(); else removeTorrentButtons();
+    refreshTweaksStyle();
+  }
+
+  function toggleForumMove() {
+    const on = !isForumMove();
+    GM_setValue('forumMove', on);
+    applyForumMove(on);
+  }
+
+  function toggleTorrentsMove() {
+    const on = !isTorrentsMove();
+    GM_setValue('torrentsMove', on);
+    applyTorrentsMove(on);
+  }
+
+  // Réinjection après un re-render Vue de l'entête/de la barre
+  function injectTweaksDom() {
+    refreshTweaksStyle();
+    if (isForumMove()) injectForumLink();
+    if (isTorrentsMove()) injectTorrentButtons();
+  }
+
   function injectHeaderButtons() {
-    if (document.getElementById('send2seed-hb-accent')) return true;
+    if (document.getElementById('send2seed-hb-tweaks')) return true;
     const anchor = document.querySelector('header a[href="/messages"]');
     if (!anchor || !anchor.parentElement) return false;
 
-    const accentBtn = document.createElement('button');
-    accentBtn.type = 'button';
-    accentBtn.id = 'send2seed-hb-accent';
-    accentBtn.title = "Couleur d'accent";
-    accentBtn.setAttribute('aria-label', "Couleur d'accent");
-    accentBtn.className = HEADER_BTN_CLASS;
-    accentBtn.innerHTML = ICON_DROPLET;
-    accentBtn.addEventListener('click', () => openPanel('accent', accentPanel));
-
-    const seasonBtn = document.createElement('button');
-    seasonBtn.type = 'button';
-    seasonBtn.id = 'send2seed-hb-seasonal';
-    seasonBtn.title = 'Thème saisonnier du site';
-    seasonBtn.setAttribute('aria-label', 'Thème saisonnier du site');
-    seasonBtn.className = HEADER_BTN_CLASS + ' max-sm:hidden'; // entête déjà dense sur mobile
-    seasonBtn.innerHTML = ICON_SPARKLES;
-    seasonBtn.addEventListener('click', toggleSeasonal);
-    seasonalBtn = seasonBtn;
-
-    // Soleil/lune — bascule clair/sombre, à droite du bouton
-    // saisonnier. La DA claire est native sur le site (dormante),
-    // visible sur mobile aussi : c'est un réglage de base.
-    const lightModeBtn = document.createElement('button');
-    lightModeBtn.type = 'button';
-    lightModeBtn.id = 'send2seed-hb-light';
-    lightModeBtn.className = HEADER_BTN_CLASS;
-    lightModeBtn.addEventListener('click', toggleLightMode);
-    lightBtn = lightModeBtn;
-
-    // Palette — thèmes UI complets (Nord, Catppuccin, Solarized…),
-    // à droite du soleil/lune. Visible sur mobile aussi.
-    const uiThemesBtn = document.createElement('button');
-    uiThemesBtn.type = 'button';
-    uiThemesBtn.id = 'send2seed-hb-themes';
-    uiThemesBtn.className = HEADER_BTN_CLASS;
-    uiThemesBtn.innerHTML = ICON_SWATCH;
-    uiThemesBtn.addEventListener('click', () => openPanel('themes', themesPanel));
-    themesBtn = uiThemesBtn;
-
-    // Carré/cercle — coins des fenêtres arrondis (site) ou pointus,
-    // à droite des thèmes. Visible sur mobile aussi.
-    const cornersB = document.createElement('button');
-    cornersB.type = 'button';
-    cornersB.id = 'send2seed-hb-corners';
-    cornersB.className = HEADER_BTN_CLASS;
-    cornersB.addEventListener('click', toggleSharpCorners);
-    cornersBtn = cornersB;
+    // Réglages — le point d'entrée unique : bascules (clair,
+    // saisonnier, coins, Forum, raccourcis Torrents) et sections
+    // accent / thèmes UI.
+    const tweaksBtn = document.createElement('button');
+    tweaksBtn.type = 'button';
+    tweaksBtn.id = 'send2seed-hb-tweaks';
+    tweaksBtn.title = 'Réglages';
+    tweaksBtn.setAttribute('aria-label', 'Réglages');
+    tweaksBtn.className = HEADER_BTN_CLASS;
+    tweaksBtn.innerHTML = ICON_ADJUST;
+    tweaksBtn.addEventListener('click', () => openPanel('tweaks', tweaksPanel));
 
     // Insertion juste après la cloche de notifications
-    anchor.parentElement.append(accentBtn, seasonBtn, lightModeBtn, uiThemesBtn, cornersB);
-    refreshSeasonalBtn();
-    refreshLightBtn();
-    refreshThemesBtn();
-    refreshCornersBtn();
+    anchor.parentElement.appendChild(tweaksBtn);
+    return true;
+  }
+
+  // Les liens des tweaks sont-ils tous en place ET intègres ?
+  // (un re-render Vue peut les vider de leur icône sans les
+  // supprimer : l'existence seule ne suffit pas)
+  function tweaksDomOk() {
+    if (isForumMove()) {
+      const f = document.getElementById('send2seed-forum-link');
+      const btn = document.querySelector('header button[aria-label="Communauté"]');
+      if (!f || !btn || !tweakNodeHealthy(f, btn.parentElement) || f.previousElementSibling !== btn) return false;
+    }
+    if (isTorrentsMove()) {
+      const trigger = torrentsTrigger();
+      if (!trigger || !trigger.parentElement) return false;
+      const sibs = trigger.parentElement.children;
+      const ti = Array.prototype.indexOf.call(sibs, trigger);
+      for (const t of TORRENT_SHORTCUTS) {
+        const a = document.getElementById(t.id);
+        if (!a || !tweakNodeHealthy(a, trigger.parentElement)) return false;
+        // doit rester AVANT le trigger dans la rangée
+        if (Array.prototype.indexOf.call(sibs, a) >= ti) return false;
+      }
+    }
     return true;
   }
 
   function initUi() {
-    if (injectHeaderButtons()) initSeasonalTheme();
+    if (injectHeaderButtons()) {
+      initSeasonalTheme();
+      injectTweaksDom();
+    }
 
-    // L'entête est rendu par Nuxt/Vue : si un re-render supprime nos
-    // boutons, on les réinjecte (debounce 200 ms).
+    // L'entête et la barre sont rendues par Nuxt/Vue : si un
+    // re-render supprime nos boutons ou nos liens, on les
+    // réinjecte (debounce 200 ms).
     if (!uiObserver) {
       let t = null;
       uiObserver = new MutationObserver(() => {
-        if (document.getElementById('send2seed-hb-accent')) return;
+        if (document.getElementById('send2seed-hb-tweaks') && tweaksDomOk()) return;
         clearTimeout(t);
-        t = setTimeout(() => { if (injectHeaderButtons()) initSeasonalTheme(); }, 200);
+        t = setTimeout(() => {
+          if (injectHeaderButtons()) initSeasonalTheme();
+          injectTweaksDom();
+        }, 200);
       });
       const start = () => {
         if (!document.body) {
@@ -1308,7 +1619,7 @@
       document.addEventListener('click', (e) => {
         if (!panelEl) return;
         if (panelEl.contains(e.target)) return;
-        if (e.target.closest && e.target.closest('#send2seed-hb-accent, #send2seed-hb-themes')) return;
+        if (e.target.closest && e.target.closest('#send2seed-hb-tweaks')) return;
         closePanel();
       }, true);
     }
@@ -1316,13 +1627,14 @@
 
   let toastEl = null;
   function toast(msg) {
-    const c = uiColors();
     if (toastEl) toastEl.remove();
     toastEl = document.createElement('div');
     toastEl.id = 'send2seed-toast';
+    // Même style que les menus du site (cf. SITE_PANEL_CLASS)
+    toastEl.className = SITE_PANEL_CLASS;
     toastEl.style.cssText =
-      'position:fixed;top:' + headerOffset() + 'px;right:20px;background:' + c.toastBg + ';color:' + c.toastText + ';padding:14px 20px;border-radius:8px;' +
-      'z-index:2147483647;font-family:system-ui,sans-serif;font-size:14px;box-shadow:' + c.toastShadow + ';';
+      'position:fixed;top:' + headerOffset() + 'px;right:20px;padding:14px 20px;' +
+      'z-index:2147483647;font-size:14px;';
     toastEl.textContent = msg;
     document.body.appendChild(toastEl);
     setTimeout(() => toastEl && toastEl.remove(), 4000);
@@ -1330,10 +1642,8 @@
 
   if (typeof GM_registerMenuCommand === 'function') {
     GM_registerMenuCommand("🎨 Couleur de l'accent C411", () => openPanel('accent', accentPanel));
-    GM_registerMenuCommand('✨ Thème saisonnier on/off', toggleSeasonal);
-    GM_registerMenuCommand('☀️ Thème clair/sombre', toggleLightMode);
     GM_registerMenuCommand('🌈 Thèmes UI (Nord, Catppuccin…)', () => openPanel('themes', themesPanel));
-    GM_registerMenuCommand('⬛ Coins arrondis/pointus on/off', toggleSharpCorners);
+    GM_registerMenuCommand('⚙️ Réglages (clair, saison, coins, Forum, Torrents)', () => openPanel('tweaks', tweaksPanel));
     GM_registerMenuCommand('🩶 Teinter les neutres on/off', () => {
       const v = !isTintNeutrals();
       GM_setValue('tintNeutrals', v);
@@ -1344,6 +1654,7 @@
 
   initAccent();
   applySharpCorners(isSharpCorners()); // avant le premier rendu : pas de flash d'arrondis
+  if (isForumMove() || isTorrentsMove()) refreshTweaksStyle(); // le CSS de masquage est posé dès le départ
   window.addEventListener('DOMContentLoaded', initUi, { once: true });
   window.addEventListener('DOMContentLoaded', () => setTimeout(initUi, 500), { once: true });
   window.addEventListener('load', () => setTimeout(initUi, 200), { once: true });
