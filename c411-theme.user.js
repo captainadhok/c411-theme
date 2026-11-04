@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         c411-theme
 // @namespace    https://github.com/CaptnAdhok/send2seed
-// @version      1.7.0
-// @description  Thème pour C411 : accent oklch + shift de teinte (suspendu pendant les thèmes saisonniers), mode clair/sombre, boutons dans l'entête.
+// @version      1.9.0
+// @description  Thème pour C411 : accent oklch + shift de teinte, mode clair/sombre, thèmes UI complets (Nord, Catppuccin, Solarized, Dracula…), coins arrondis/pointus, suspendu pendant les thèmes saisonniers du site ; boutons dans l'entête.
 // @author       CaptnAdhok
 // @match        https://*.c411.org/*
 // @match        https://c411.org/*
@@ -84,6 +84,333 @@
   // conflit de classes avec Vue.
   try { localStorage.setItem('nuxt-color-mode', isLightMode() ? 'light' : 'dark'); } catch (e) { /* localStorage indisponible : la classe sera pilotée en direct */ }
   if (document.documentElement) applyLightMode(isLightMode()); // si le script du site a déjà tourné, la classe suit aussi
+
+  // ============================================================
+  // Thèmes UI complets (v1.8) : Nord, Catppuccin, Solarized…
+  // ------------------------------------------------------------
+  // Contrairement à l'accent custom (teinte de la palette
+  // emerald), un thème UI repeint TOUTE la DA du site : fonds,
+  // textes, bordures, menus, dégradé d'app + sa rampe d'accent.
+  // Chaque thème définit une variante sombre ET claire (light
+  // null = en clair, le site garde sa DA crème et le thème ne
+  // fournit que son accent). Tout est injecté en deux blocs
+  // (html.dark / html:not(.dark)) : la bascule clair/sombre
+  // fonctionne sans rien régénérer.
+  // Interactions :
+  //  - thème saisonnier du site actif → thème UI suspendu
+  //    (comme l'accent custom) ;
+  //  - choisir une couleur d'accent custom désactive le thème
+  //    UI (réciproque) : rien ne se bat jamais pour la DA.
+  // ============================================================
+
+  // Correspondance clés -> variables du site
+  const THEME_VAR_MAP = {
+    bg: '--ui-bg', bgMuted: '--ui-bg-muted', bgElevated: '--ui-bg-elevated',
+    bgAccented: '--ui-bg-accented', bgInverted: '--ui-bg-inverted',
+    textInverted: '--ui-text-inverted', textH: '--ui-text-highlighted',
+    text: '--ui-text', toned: '--ui-text-toned', textMuted: '--ui-text-muted',
+    textDimmed: '--ui-text-dimmed', border: '--ui-border', borderMuted: '--ui-border-muted',
+    borderAccented: '--ui-border-accented', borderInverted: '--ui-border-inverted',
+    menu: '--color-menu-dark',
+  };
+
+  // ============================================================
+  // Coins des fenêtres : arrondis (site par défaut) ou pointus
+  // (v1.9). Toute l'échelle d'arrondi du site dérive d'une seule
+  // variable Nuxt UI : .rounded-sm = var(--ui-radius),
+  // .rounded-lg = calc(var(--ui-radius) * 2), etc. La mettre à 0
+  // rend fenêtres, cards, panneaux et boutons anguleux, tandis
+  // que .rounded-full (avatars, pastilles) reste circulaire.
+  // ============================================================
+
+  function isSharpCorners() {
+    return !!GM_getValue('sharpCorners', false);
+  }
+
+  let cornersBtn = null;
+  let sharpStyleEl = null;
+
+  function applySharpCorners(on) {
+    if (on) {
+      if (!sharpStyleEl) {
+        sharpStyleEl = document.createElement('style');
+        sharpStyleEl.id = 'send2seed-sharp';
+        // Nos propres éléments flottants (panneau, toast) suivent
+        // le mode : ils utilisent border-radius en style inline,
+        // d'où la surcharge ciblée en plus de la variable.
+        sharpStyleEl.textContent =
+          ':root { --ui-radius: 0 !important; }\n' +
+          '#send2seed-panel, #send2seed-toast { border-radius: 0 !important; }';
+        (document.head || document.documentElement).appendChild(sharpStyleEl);
+      }
+    } else if (sharpStyleEl) {
+      sharpStyleEl.remove();
+      sharpStyleEl = null;
+    }
+    refreshCornersBtn();
+  }
+
+  function toggleSharpCorners() {
+    const on = !isSharpCorners();
+    GM_setValue('sharpCorners', on);
+    applySharpCorners(on);
+    // Pas de toast : l'effet est immédiatement visible sur la page.
+  }
+
+  function refreshCornersBtn() {
+    if (!cornersBtn) return;
+    const on = isSharpCorners();
+    cornersBtn.innerHTML = on ? ICON_CIRCLE : ICON_SQUARE; // l'icône montre l'action
+    cornersBtn.title = on ? 'Coins arrondis' : 'Coins pointus';
+    cornersBtn.setAttribute('aria-label', cornersBtn.title);
+  }
+
+  // Icônes carré / cercle (Heroicons « stop » / « circle », tracé stroke 1.5)
+  const ICON_SQUARE =
+    '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M5.25 7.5A2.25 2.25 0 0 1 7.5 5.25h9a2.25 2.25 0 0 1 2.25 2.25v9a2.25 2.25 0 0 1-2.25 2.25h-9a2.25 2.25 0 0 1-2.25-2.25v-9Z"/>' +
+    '</svg>';
+  const ICON_CIRCLE =
+    '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="9"/>' +
+    '</svg>';
+
+  const UI_THEMES = [
+    {
+      id: 'nord', label: 'Nord', accent: '#88c0d0', accentLight: '#5e81ac',
+      dark: {
+        bg: '#2e3440', bgMuted: '#3b4252', bgElevated: '#434c5e', bgAccented: '#4c566a',
+        textH: '#eceff4', text: '#e5e9f0', toned: '#d8dee9', textMuted: '#aeb6c2', textDimmed: '#7b88a1',
+        border: '#4c566a', borderMuted: '#434c5e', borderAccented: '#616e88',
+        bgInverted: '#eceff4', textInverted: '#2e3440', menu: '#3b4252',
+        gradient: 'linear-gradient(160deg, #2e3440, #3b4252 55%, #434c5e)',
+      },
+      light: {
+        bg: '#eceff4', bgMuted: '#e5e9f0', bgElevated: '#d8dee9', bgAccented: '#c9d2e0',
+        textH: '#2e3440', text: '#3b4252', toned: '#4c566a', textMuted: '#616e88', textDimmed: '#7b88a1',
+        border: '#c7cedb', borderMuted: '#d8dee9', borderAccented: '#aebacb',
+        bgInverted: '#2e3440', textInverted: '#eceff4', menu: '#e5e9f0',
+        gradient: 'linear-gradient(160deg, #eceff4, #e5e9f0 55%, #d8dee9)',
+      },
+    },
+    {
+      id: 'catppuccin', label: 'Catppuccin', accent: '#cba6f7', accentLight: '#8839ef',
+      dark: {
+        bg: '#1e1e2e', bgMuted: '#181825', bgElevated: '#313244', bgAccented: '#45475a',
+        textH: '#cdd6f4', text: '#cdd6f4', toned: '#bac2de', textMuted: '#a6adc8', textDimmed: '#6c7086',
+        border: '#45475a', borderMuted: '#313244', borderAccented: '#585b70',
+        bgInverted: '#cdd6f4', textInverted: '#1e1e2e', menu: '#181825',
+        gradient: 'linear-gradient(160deg, #11111b, #1e1e2e 55%, #181825)',
+      },
+      light: {
+        bg: '#eff1f5', bgMuted: '#e6e9ef', bgElevated: '#dce0e8', bgAccented: '#ccd0da',
+        textH: '#4c4f69', text: '#4c4f69', toned: '#5c5f77', textMuted: '#6c6f85', textDimmed: '#8c8fa1',
+        border: '#ccd0da', borderMuted: '#e6e9ef', borderAccented: '#bcc0cc',
+        bgInverted: '#4c4f69', textInverted: '#eff1f5', menu: '#e6e9ef',
+        gradient: 'linear-gradient(160deg, #eff1f5, #e6e9ef 55%, #dce0e8)',
+      },
+    },
+    {
+      id: 'dracula', label: 'Dracula', accent: '#bd93f9',
+      dark: {
+        bg: '#282a36', bgMuted: '#21222c', bgElevated: '#343746', bgAccented: '#44475a',
+        textH: '#f8f8f2', text: '#f8f8f2', toned: '#dededa', textMuted: '#9da0a8', textDimmed: '#6272a4',
+        border: '#44475a', borderMuted: '#343746', borderAccented: '#6272a4',
+        bgInverted: '#f8f8f2', textInverted: '#282a36', menu: '#21222c',
+        gradient: 'linear-gradient(160deg, #21222c, #282a36 55%, #2f3141)',
+      },
+      light: null, // pas de variante claire : crème du site + violet Dracula en clair
+    },
+    {
+      id: 'gruvbox', label: 'Gruvbox', accent: '#fe8019', accentLight: '#b57614',
+      dark: {
+        bg: '#282828', bgMuted: '#1d2021', bgElevated: '#32302f', bgAccented: '#3c3836',
+        textH: '#fbf1c7', text: '#ebdbb2', toned: '#d5c4a1', textMuted: '#bdae93', textDimmed: '#928374',
+        border: '#3c3836', borderMuted: '#32302f', borderAccented: '#504945',
+        bgInverted: '#fbf1c7', textInverted: '#282828', menu: '#1d2021',
+        gradient: 'linear-gradient(160deg, #1d2021, #282828 55%, #32302f)',
+      },
+      light: {
+        bg: '#fbf1c7', bgMuted: '#f2e5bc', bgElevated: '#ebdbb2', bgAccented: '#d5c4a1',
+        textH: '#282828', text: '#3c3836', toned: '#504945', textMuted: '#665c54', textDimmed: '#928374',
+        border: '#d5c4a1', borderMuted: '#ebdbb2', borderAccented: '#bdae93',
+        bgInverted: '#282828', textInverted: '#fbf1c7', menu: '#ebdbb2',
+        gradient: 'linear-gradient(160deg, #fbf1c7, #f2e5bc 55%, #ebdbb2)',
+      },
+    },
+    {
+      id: 'solarized', label: 'Solarized', accent: '#268bd2', accentLight: '#268bd2',
+      dark: {
+        bg: '#002b36', bgMuted: '#073642', bgElevated: '#0a4552', bgAccented: '#12505f',
+        textH: '#93a1a1', text: '#839496', toned: '#657b83', textMuted: '#586e75', textDimmed: '#55666b',
+        border: '#1d5a67', borderMuted: '#0a4552', borderAccented: '#586e75',
+        bgInverted: '#fdf6e3', textInverted: '#002b36', menu: '#073642',
+        gradient: 'linear-gradient(160deg, #001e26, #002b36 55%, #073642)',
+      },
+      light: {
+        bg: '#fdf6e3', bgMuted: '#eee8d5', bgElevated: '#f5eedc', bgAccented: '#dfd8c2',
+        textH: '#073642', text: '#586e75', toned: '#657b83', textMuted: '#93a1a1', textDimmed: '#a6b0ac',
+        border: '#dfd8c2', borderMuted: '#eee8d5', borderAccented: '#bcb69b',
+        bgInverted: '#073642', textInverted: '#fdf6e3', menu: '#eee8d5',
+        gradient: 'linear-gradient(160deg, #fdf6e3, #eee8d5 55%, #f5eedc)',
+      },
+    },
+    {
+      id: 'tokyo-night', label: 'Tokyo Night', accent: '#7aa2f7', accentLight: '#2e7de9',
+      dark: {
+        bg: '#1a1b26', bgMuted: '#16161e', bgElevated: '#1f2335', bgAccented: '#292e42',
+        textH: '#c0caf5', text: '#c0caf5', toned: '#a9b1d6', textMuted: '#818ca8', textDimmed: '#565f89',
+        border: '#292e42', borderMuted: '#1f2335', borderAccented: '#3b4261',
+        bgInverted: '#c0caf5', textInverted: '#1a1b26', menu: '#16161e',
+        gradient: 'linear-gradient(160deg, #16161e, #1a1b26 55%, #1f2335)',
+      },
+      light: {
+        bg: '#e1e2e7', bgMuted: '#d8dae3', bgElevated: '#c6c9db', bgAccented: '#b6b9d0',
+        textH: '#24283b', text: '#2c3145', toned: '#3d4666', textMuted: '#5a5f86', textDimmed: '#8285a5',
+        border: '#b6b9d0', borderMuted: '#c6c9db', borderAccented: '#a0a4c0',
+        bgInverted: '#24283b', textInverted: '#e1e2e7', menu: '#d8dae3',
+        gradient: 'linear-gradient(160deg, #e1e2e7, #d8dae3 55%, #c6c9db)',
+      },
+    },
+    {
+      id: 'rose-pine', label: 'Rosé Pine', accent: '#c4a7e7', accentLight: '#907aa9',
+      dark: {
+        bg: '#191724', bgMuted: '#1f1d2e', bgElevated: '#26233a', bgAccented: '#3b3854',
+        textH: '#e0def4', text: '#e0def4', toned: '#c3bfd9', textMuted: '#908caa', textDimmed: '#6e6a86',
+        border: '#26233a', borderMuted: '#1f1d2e', borderAccented: '#524f67',
+        bgInverted: '#e0def4', textInverted: '#191724', menu: '#1f1d2e',
+        gradient: 'linear-gradient(160deg, #191724, #1f1d2e 55%, #26233a)',
+      },
+      light: {
+        bg: '#faf4ed', bgMuted: '#fff9f3', bgElevated: '#f4ece4', bgAccented: '#e0d8cf',
+        textH: '#575279', text: '#575279', toned: '#62607e', textMuted: '#9893a5', textDimmed: '#a6a3b5',
+        border: '#e0d8cf', borderMuted: '#f4ece4', borderAccented: '#c9c4d8',
+        bgInverted: '#575279', textInverted: '#faf4ed', menu: '#fff9f3',
+        gradient: 'linear-gradient(160deg, #faf4ed, #fff9f3 55%, #f4ece4)',
+      },
+    },
+    {
+      id: 'elastic', label: 'Elastic (Roundcube)', accent: '#2d9ee0', accentLight: '#2d9ee0',
+      dark: {
+        bg: '#212b36', bgMuted: '#1c252e', bgElevated: '#2a3742', bgAccented: '#35424e',
+        textH: '#f2f4f6', text: '#e2e8ed', toned: '#c4cfda', textMuted: '#93a1ae', textDimmed: '#6b7a88',
+        border: '#35424e', borderMuted: '#2a3742', borderAccented: '#45525e',
+        bgInverted: '#f2f4f6', textInverted: '#212b36', menu: '#1c252e',
+        gradient: 'linear-gradient(160deg, #1c252e, #212b36 55%, #2a3742)',
+      },
+      light: {
+        bg: '#f4f6f8', bgMuted: '#eaedef', bgElevated: '#e0e4e8', bgAccented: '#d7dce1',
+        textH: '#2a3c49', text: '#37474f', toned: '#455a64', textMuted: '#6f8894', textDimmed: '#8fa6b2',
+        border: '#d7dce1', borderMuted: '#e0e4e8', borderAccented: '#c0c7ce',
+        bgInverted: '#2a3c49', textInverted: '#f4f6f8', menu: '#eaedef',
+        gradient: 'linear-gradient(160deg, #f4f6f8, #eaedef 55%, #e0e4e8)',
+      },
+    },
+    {
+      id: 'aurora', label: 'Aurora Glass', accent: '#22d3ee', accentLight: '#0369a1',
+      dark: {
+        bg: '#0f172a', bgMuted: '#16213e', bgElevated: '#1e2a4a', bgAccented: '#273548',
+        textH: '#f0f9ff', text: '#e0f2fe', toned: '#bae6fd', textMuted: '#7dd3fc', textDimmed: '#5fa9c9',
+        border: '#3b5d78', borderMuted: '#2e4b63', borderAccented: '#4e7a99',
+        bgInverted: '#f0f9ff', textInverted: '#0f172a', menu: '#16213e',
+        gradient: 'linear-gradient(135deg, #0f172a, #1e2a4a 50%, #2a2e5c)',
+      },
+      light: {
+        bg: '#eaf4ff', bgMuted: '#dcebfa', bgElevated: '#cfe3f8', bgAccented: '#bfd9f2',
+        textH: '#0f2b46', text: '#1e3a5f', toned: '#2f5177', textMuted: '#51749a', textDimmed: '#7b98b5',
+        border: '#bfd9f2', borderMuted: '#cfe3f8', borderAccented: '#a3c6e5',
+        bgInverted: '#0f2b46', textInverted: '#eaf4ff', menu: '#dcebfa',
+        gradient: 'linear-gradient(135deg, #eaf4ff, #ddebfa 55%, #e3e6fa)',
+      },
+    },
+    {
+      id: 'flat', label: 'Flat UI', accent: '#1abc9c', accentLight: '#16a085',
+      dark: {
+        bg: '#2c3e50', bgMuted: '#253442', bgElevated: '#34495f', bgAccented: '#3d5875',
+        textH: '#ecf0f1', text: '#d5dde0', toned: '#b8c4ca', textMuted: '#95a5a6', textDimmed: '#7f8c8d',
+        border: '#3d5875', borderMuted: '#34495f', borderAccented: '#54748c',
+        bgInverted: '#ecf0f1', textInverted: '#2c3e50', menu: '#253442',
+        gradient: 'linear-gradient(160deg, #22303f, #2c3e50 55%, #34495f)',
+      },
+      light: {
+        bg: '#ecf0f1', bgMuted: '#e4e9eb', bgElevated: '#dae0e3', bgAccented: '#cdd5d9',
+        textH: '#2c3e50', text: '#34495f', toned: '#4a5d70', textMuted: '#71808e', textDimmed: '#95a5a6',
+        border: '#cdd5d9', borderMuted: '#dae0e3', borderAccented: '#b3bec4',
+        bgInverted: '#2c3e50', textInverted: '#ecf0f1', menu: '#e4e9eb',
+        gradient: 'linear-gradient(160deg, #ecf0f1, #e4e9eb 55%, #dae0e3)',
+      },
+    },
+    {
+      id: 'quiet-light', label: 'Quiet Light', accent: '#aa5500', accentLight: '#aa5500',
+      dark: null, // thème clair par nature : en sombre, seul l'accent s'applique
+      light: {
+        bg: '#f5f5f5', bgMuted: '#ededed', bgElevated: '#e6e6e6', bgAccented: '#e8e0dc',
+        textH: '#323233', text: '#444444', toned: '#666666', textMuted: '#777777', textDimmed: '#999999',
+        border: '#ddd5cf', borderMuted: '#e8e2dd', borderAccented: '#cfc3ba',
+        bgInverted: '#323233', textInverted: '#f5f5f5', menu: '#ededed',
+        gradient: 'linear-gradient(160deg, #f5f5f5, #ededed 55%, #e6e6e6)',
+      },
+    },
+  ];
+
+  function activeThemeId() {
+    return GM_getValue('uiTheme', '') || '';
+  }
+
+  function activeUiTheme() {
+    const id = activeThemeId();
+    return UI_THEMES.find((t) => t.id === id) || null;
+  }
+
+  // Couleur qui pilote la rampe emerald + le hue-shift :
+  // thème UI > accent custom, saisonnier > tout.
+  function effectiveAccentHex() {
+    try {
+      if (isSeasonalActive()) return null;
+      const t = activeUiTheme();
+      if (t) return (isLightMode() && t.accentLight) || t.accent;
+      return currentAccent;
+    } catch (e) {
+      return currentAccent;
+    }
+  }
+
+  function themeVarDecls(p, mode) {
+    const lines = [];
+    for (const [k, v] of Object.entries(p)) {
+      if (!v) continue;
+      let name = THEME_VAR_MAP[k];
+      if (!name && k === 'gradient') name = mode === 'dark' ? '--gradient-app-dark' : '--gradient-app-light';
+      if (!name) continue;
+      lines.push(name + ': ' + v + ' !important;');
+    }
+    return lines.length ? '\n    ' + lines.join('\n    ') : '';
+  }
+
+  let themesBtn = null;
+
+  function applyUiTheme(id) {
+    GM_setValue('uiTheme', id || '');
+    refreshAccentStyles(); // la DA complète est régénérée (blocs dark + light)
+    refreshThemesBtn();
+  }
+
+  function refreshThemesBtn() {
+    if (!themesBtn) return;
+    const t = activeUiTheme();
+    themesBtn.title = t ? 'Thèmes UI — ' + t.label + ' actif' : 'Thèmes UI';
+    themesBtn.setAttribute('aria-label', themesBtn.title);
+  }
+
+  // Icône palette (Heroicons « swatch », tracé stroke 1.5)
+  const ICON_SWATCH =
+    '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4.098 19.902a3.75 3.75 0 0 0 5.304 0l6.401-6.402M6.75 21A3.75 3.75 0 0 1 3 17.25V4.125C3 3.504 3.504 3 4.125 3h5.25c.621 0 1.125.504 1.125 1.125v4.072M6.75 21a3.75 3.75 0 0 0 3.75-3.75V8.197M6.75 21h13.125c.621 0 1.125-.504 1.125-1.125v-5.25c0-.621-.504-1.125-1.125-1.125h-4.072M10.5 8.197l2.88-2.88c.438-.439 1.15-.439 1.59 0l3.712 3.713c.44.44.44 1.152 0 1.59l-2.879 2.88M6.75 17.25h.008v.008H6.75v-.008Z"/>' +
+    '</svg>';
+
 
   // ============================================================
   // Recoloration de l'accent C411 (v1.3 : palette oklch exacte)
@@ -311,14 +638,15 @@
 
   function rebuildHueShift() {
     if (hueShiftStyleEl) { hueShiftStyleEl.remove(); hueShiftStyleEl = null; }
-    if (!currentAccent || isSeasonalActive()) return;
-    const hslHue = hexToHsl(currentAccent)[0];
-    const oklchHue = hexToOklch(currentAccent)[2];
+    const hex = effectiveAccentHex(); // accent custom OU thème UI ; null en saison
+    if (!hex) return;
+    const hslHue = hexToHsl(hex)[0];
+    const oklchHue = hexToOklch(hex)[2];
     let data;
     try { data = collectShifted(hslHue, oklchHue); } catch (e) { return; }
     let css = '';
     if (data.vars.length) css += ':root {\n' + data.vars.join('\n') + '\n}\n';
-    css += '.nuxt-loading-indicator { background: ' + currentAccent + ' !important; }\n';
+    css += '.nuxt-loading-indicator { background: ' + hex + ' !important; }\n';
     const byMedia = new Map();
     for (const g of data.blocks.values()) {
       if (!byMedia.has(g.media)) byMedia.set(g.media, []);
@@ -336,7 +664,7 @@
   }
 
   function scheduleHueShift(delay) {
-    if (!currentAccent) return;
+    if (!effectiveAccentHex()) return;
     clearTimeout(rebuildTimer);
     rebuildTimer = setTimeout(rebuildHueShift, delay || 100);
   }
@@ -344,6 +672,15 @@
   function applyAccent(hex) {
     currentAccent = hex || null;
     refreshAccentStyles();
+  }
+
+  // Choisir une couleur custom désactive le thème UI (la rampe
+  // emerald est unique : rien ne doit se battre pour la peindre).
+  function chooseAccent(hex) {
+    GM_setValue('accentColor', hex);
+    if (activeThemeId()) GM_setValue('uiTheme', '');
+    applyAccent(hex);
+    refreshThemesBtn();
   }
 
   // Un thème saisonnier actif a sa propre DA (palette, logo,
@@ -359,15 +696,16 @@
   }
 
   function refreshAccentStyles() {
-    const wanted = !!currentAccent && !isSeasonalActive();
+    const hex = effectiveAccentHex(); // null pendant un thème saisonnier du site
+    const theme = hex ? activeUiTheme() : null;
     if (accentStyleEl) { accentStyleEl.remove(); accentStyleEl = null; }
-    if (!wanted) {
+    if (!hex) {
       if (hueShiftStyleEl) { hueShiftStyleEl.remove(); hueShiftStyleEl = null; }
       return;
     }
     // Teinte (et chroma relative) de l'accent en oklch ; la palette garde
     // les L/C du site : contraste et lisibilité d'origine garantis.
-    const [, accentC, accentH] = hexToOklch(currentAccent);
+    const [, accentC, accentH] = hexToOklch(hex);
     const scale = Math.min(1.6, Math.max(0.55, accentC / REF_CHROMA));
     // name = shade dont on définit la variable ; src = shade dont on
     // prend les L/C (différentes en mode clair, voir LIGHT_REMAP).
@@ -387,9 +725,11 @@
       .join('\n    ');
     accentStyleEl = document.createElement('style');
     accentStyleEl.id = 'send2seed-accent';
+    const darkExtra = theme && theme.dark ? themeVarDecls(theme.dark, 'dark') : '';
+    const lightExtra = theme && theme.light ? themeVarDecls(theme.light, 'light') : '';
     accentStyleEl.textContent =
-      `html.dark {\n    ${darkDecls}\n  }\n` +
-      `html:not(.dark) {\n    ${lightDecls}\n  }`;
+      `html.dark {\n    ${darkDecls}${darkExtra}\n  }\n` +
+      `html:not(.dark) {\n    ${lightDecls}${lightExtra}\n  }`;
     (document.head || document.documentElement).appendChild(accentStyleEl);
     scheduleHueShift(50);
   }
@@ -718,6 +1058,13 @@
         'border-radius:8px;padding:8px 10px;margin-bottom:14px;';
       note.textContent = '✨ Thème saisonnier du site actif : la couleur custom est suspendue le temps de la saison. Coupe-le (bouton étincelles) pour appliquer ta couleur.';
       box.appendChild(note);
+    } else if (activeUiTheme()) {
+      const note = document.createElement('div');
+      note.style.cssText =
+        'font-size:12px;line-height:1.4;color:' + c.dim + ';background:' + c.noteBg + ';' +
+        'border-radius:8px;padding:8px 10px;margin-bottom:14px;';
+      note.textContent = '🎨 Thème UI actif : il impose sa propre palette. Choisir une couleur ci-dessous désactivera le thème.';
+      box.appendChild(note);
     }
 
     const grid = document.createElement('div');
@@ -729,7 +1076,7 @@
       b.style.cssText =
         'padding:8px;border:1px solid ' + c.presetBorder + ';border-radius:6px;background:' + hex +
         ';color:#fff;cursor:pointer;font-size:13px;';
-      b.addEventListener('click', () => { GM_setValue('accentColor', hex); applyAccent(hex); });
+      b.addEventListener('click', () => chooseAccent(hex));
       grid.appendChild(b);
     }
     box.appendChild(grid);
@@ -740,7 +1087,7 @@
     colorInput.type = 'color';
     colorInput.value = GM_getValue('accentColor', '#3b82f6');
     colorInput.style.cssText = 'width:40px;height:30px;padding:0;border:1px solid ' + c.btnBorder + ';border-radius:6px;background:none;cursor:pointer;flex:0 0 auto;direction:rtl;';
-    colorInput.addEventListener('input', () => { GM_setValue('accentColor', colorInput.value); applyAccent(colorInput.value); });
+    colorInput.addEventListener('input', () => chooseAccent(colorInput.value));
     const customLabel = document.createElement('span');
     customLabel.style.cssText = 'font-size:13px;color:' + c.dim + ';';
     customLabel.textContent = 'Couleur libre :';
@@ -774,11 +1121,74 @@
     resetBtn.style.cssText = 'width:100%;padding:8px;border:1px solid ' + c.btnBorder + ';border-radius:6px;color:' + c.text + ';background:transparent;cursor:pointer;font-size:13px;';
     resetBtn.addEventListener('click', () => {
       GM_setValue('accentColor', '');
+      if (activeThemeId()) GM_setValue('uiTheme', ''); // retour au vert = retour au site, tout court
+      refreshThemesBtn();
       clearAccent(); // toutes nos surcharges vivent dans nos <style> : pas de rechargement nécessaire
       closePanel();
       // Pas de toast : le retour au vert est immédiatement visible.
     });
     box.appendChild(resetBtn);
+  }
+
+  // Panneau des thèmes UI : une vignette par thème, habillée avec
+  // ses propres couleurs (fond + texte du mode courant), ce qui
+  // donne un aperçu direct. Un clic applique ; re-cliquer sur le
+  // thème actif le désactive.
+  function themesPanel(box) {
+    const c = uiColors();
+    box.appendChild(makePanelHead('Thèmes UI'));
+
+    const note = document.createElement('div');
+    note.style.cssText =
+      'font-size:12px;line-height:1.4;color:' + c.dim + ';background:' + c.noteBg + ';' +
+      'border-radius:8px;padding:8px 10px;margin-bottom:12px;';
+    note.textContent =
+      isSeasonalActive()
+        ? '✨ Thème saisonnier du site actif : les thèmes UI sont suspendus le temps de la saison (bouton étincelles pour la couper).'
+        : 'Un thème repeint toute la DA du site (fonds, textes, menus, dégradé) avec sa palette, en clair comme en sombre.';
+    box.appendChild(note);
+
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:8px;';
+
+    const syncActive = () => {
+      for (const b of grid.children) {
+        if (!b.getAttribute || b.getAttribute('data-theme') === null) continue;
+        const on = b.getAttribute('data-theme') === activeThemeId();
+        b.style.outline = on ? '2px solid ' + c.text : 'none';
+        b.style.outlineOffset = '1px';
+        b.style.opacity = (b.getAttribute('data-theme') === '' || on) ? '1' : '.88';
+      }
+    };
+
+    const noneBtn = document.createElement('button');
+    noneBtn.type = 'button';
+    noneBtn.setAttribute('data-theme', '');
+    noneBtn.textContent = 'Aucun (site par défaut)';
+    noneBtn.style.cssText =
+      'padding:8px 6px;border:1px solid ' + c.btnBorder + ';border-radius:6px;cursor:pointer;' +
+      'font-size:12px;background:' + c.bg + ';color:' + c.text + ';grid-column:1 / -1;';
+    noneBtn.addEventListener('click', () => { applyUiTheme(''); syncActive(); });
+    grid.appendChild(noneBtn);
+
+    for (const t of UI_THEMES) {
+      const p = isLightMode() ? (t.light || { bg: t.accent, textH: '#ffffff' }) : (t.dark || { bg: t.accent, textH: '#ffffff' });
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-theme', t.id);
+      b.textContent = t.label;
+      b.style.cssText =
+        'padding:8px 6px;border:1px solid ' + c.btnBorder + ';border-radius:6px;cursor:pointer;' +
+        'font-size:12px;background:' + p.bg + ';color:' + (p.textH || '#ffffff') + ';';
+      b.addEventListener('click', () => {
+        applyUiTheme(activeThemeId() === t.id ? '' : t.id);
+        syncActive();
+      });
+      grid.appendChild(b);
+    }
+
+    box.appendChild(grid);
+    syncActive();
   }
 
   // ------------------------------------------------------------
@@ -842,10 +1252,31 @@
     lightModeBtn.addEventListener('click', toggleLightMode);
     lightBtn = lightModeBtn;
 
+    // Palette — thèmes UI complets (Nord, Catppuccin, Solarized…),
+    // à droite du soleil/lune. Visible sur mobile aussi.
+    const uiThemesBtn = document.createElement('button');
+    uiThemesBtn.type = 'button';
+    uiThemesBtn.id = 'send2seed-hb-themes';
+    uiThemesBtn.className = HEADER_BTN_CLASS;
+    uiThemesBtn.innerHTML = ICON_SWATCH;
+    uiThemesBtn.addEventListener('click', () => openPanel('themes', themesPanel));
+    themesBtn = uiThemesBtn;
+
+    // Carré/cercle — coins des fenêtres arrondis (site) ou pointus,
+    // à droite des thèmes. Visible sur mobile aussi.
+    const cornersB = document.createElement('button');
+    cornersB.type = 'button';
+    cornersB.id = 'send2seed-hb-corners';
+    cornersB.className = HEADER_BTN_CLASS;
+    cornersB.addEventListener('click', toggleSharpCorners);
+    cornersBtn = cornersB;
+
     // Insertion juste après la cloche de notifications
-    anchor.parentElement.append(accentBtn, seasonBtn, lightModeBtn);
+    anchor.parentElement.append(accentBtn, seasonBtn, lightModeBtn, uiThemesBtn, cornersB);
     refreshSeasonalBtn();
     refreshLightBtn();
+    refreshThemesBtn();
+    refreshCornersBtn();
     return true;
   }
 
@@ -877,7 +1308,7 @@
       document.addEventListener('click', (e) => {
         if (!panelEl) return;
         if (panelEl.contains(e.target)) return;
-        if (e.target.closest && e.target.closest('#send2seed-hb-accent')) return;
+        if (e.target.closest && e.target.closest('#send2seed-hb-accent, #send2seed-hb-themes')) return;
         closePanel();
       }, true);
     }
@@ -888,6 +1319,7 @@
     const c = uiColors();
     if (toastEl) toastEl.remove();
     toastEl = document.createElement('div');
+    toastEl.id = 'send2seed-toast';
     toastEl.style.cssText =
       'position:fixed;top:' + headerOffset() + 'px;right:20px;background:' + c.toastBg + ';color:' + c.toastText + ';padding:14px 20px;border-radius:8px;' +
       'z-index:2147483647;font-family:system-ui,sans-serif;font-size:14px;box-shadow:' + c.toastShadow + ';';
@@ -900,6 +1332,8 @@
     GM_registerMenuCommand("🎨 Couleur de l'accent C411", () => openPanel('accent', accentPanel));
     GM_registerMenuCommand('✨ Thème saisonnier on/off', toggleSeasonal);
     GM_registerMenuCommand('☀️ Thème clair/sombre', toggleLightMode);
+    GM_registerMenuCommand('🌈 Thèmes UI (Nord, Catppuccin…)', () => openPanel('themes', themesPanel));
+    GM_registerMenuCommand('⬛ Coins arrondis/pointus on/off', toggleSharpCorners);
     GM_registerMenuCommand('🩶 Teinter les neutres on/off', () => {
       const v = !isTintNeutrals();
       GM_setValue('tintNeutrals', v);
@@ -909,6 +1343,7 @@
   }
 
   initAccent();
+  applySharpCorners(isSharpCorners()); // avant le premier rendu : pas de flash d'arrondis
   window.addEventListener('DOMContentLoaded', initUi, { once: true });
   window.addEventListener('DOMContentLoaded', () => setTimeout(initUi, 500), { once: true });
   window.addEventListener('load', () => setTimeout(initUi, 200), { once: true });
