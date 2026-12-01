@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         c411-theme
 // @namespace    https://github.com/CaptnAdhok/send2seed
-// @version      2.1.0
-// @description  Thème pour C411 : accent oklch + shift de teinte, mode clair/sombre, thèmes UI complets (Nord, Catppuccin, Solarized…), menu Réglages (saison, coins, Forum, raccourcis Torrents, accent, thèmes), suspendu pendant les thèmes saisonniers du site ; un bouton dans l'entête.
+// @version      2.3.1
+// @description  Thème pour C411 : accent oklch + shift de teinte, mode clair/sombre, thèmes UI complets (Nord, Catppuccin, Solarized…), menu Réglages (saison, coins, Forum, raccourcis Torrents, masquage des notifications, accent, thèmes, réinitialisation), suspendu pendant les thèmes saisonniers du site ; un bouton dans l'entête.
 // @author       CaptnAdhok
 // @match        https://*.c411.org/*
 // @match        https://c411.org/*
@@ -1215,7 +1215,7 @@
   // l'accent/thème actif).
   // ------------------------------------------------------------
 
-  function makeSwitch(getOn, onToggle) {
+  function makeSwitch(getOn, onToggle, onAfter) {
     const sw = document.createElement('button');
     sw.type = 'button';
     sw.setAttribute('role', 'switch');
@@ -1236,13 +1236,15 @@
     sw.addEventListener('click', (e) => {
       e.stopPropagation(); // la ligne ne doit pas retoggle derrière nous
       onToggle();
-      sw._paint();
+      // une bascule peut en couper une autre (ex. le clair coupe la
+      // saison) : repeindre tout le panneau, pas seulement soi-même
+      if (onAfter) onAfter(); else sw._paint();
     });
     sw._paint();
     return sw;
   }
 
-  function makeToggleRow(icon, label, getOn, onToggle) {
+  function makeToggleRow(icon, label, getOn, onToggle, onAfter) {
     // div (et non button) : l'interrupteur est lui-même un button
     const row = document.createElement('div');
     // Mêmes classes que les items des menus du site : hover, arrondi
@@ -1253,13 +1255,13 @@
     const labelDiv = document.createElement('span');
     labelDiv.style.cssText = 'font-size:13px;';
     labelDiv.textContent = label;
-    const sw = makeSwitch(getOn, onToggle);
+    const sw = makeSwitch(getOn, onToggle, onAfter);
     row.append(iconSpan, labelDiv, sw);
     // Toute la ligne est cliquable ; le switch se gère lui-même
     row.addEventListener('click', (e) => {
       if (e.target === sw || (e.target && sw.contains(e.target))) return;
       onToggle();
-      sw._paint();
+      if (onAfter) onAfter(); else sw._paint();
     });
     return row;
   }
@@ -1267,17 +1269,28 @@
   function tweaksPanel(box) {
     box.appendChild(makePanelHead('Réglages'));
 
+    // Une bascule peut en couper une autre (le clair ou les coins
+    // coupent la saison, et inversement) : après chaque clic, on
+    // repeint TOUS les interrupteurs du panneau pour que les coches
+    // suivent l'état réel, pas seulement celle cliquée.
+    const repaintSwitches = () => {
+      for (const sw of box.querySelectorAll('button[role="switch"]')) {
+        if (sw._paint) sw._paint();
+      }
+    };
+
     const rows = [
       [ICON_SUN, 'Thème clair', isLightMode, toggleLightMode],
       [ICON_SPARKLES, 'Thème saisonnier du site', () => !isSeasonalOff(), toggleSeasonal],
       [ICON_SQUARE, 'Coins pointus', isSharpCorners, toggleSharpCorners],
       [ICON_CHAT, 'Forum dans l\u2019entête', isForumMove, toggleForumMove],
       [ICON_SQUARES, 'Raccourcis Torrents dans la barre', isTorrentsMove, toggleTorrentsMove],
+      [ICON_BELL, 'Masquer les notifications', isNotificationsHidden, toggleNotificationsHidden],
     ];
     const wrap = document.createElement('div');
     wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;';
     for (const [icon, label, getOn, onToggle] of rows) {
-      wrap.appendChild(makeToggleRow(icon, label, getOn, onToggle));
+      wrap.appendChild(makeToggleRow(icon, label, getOn, onToggle, repaintSwitches));
     }
     box.appendChild(wrap);
 
@@ -1318,6 +1331,25 @@
     note.textContent =
       'Le thème saisonnier prime : l\u2019activer coupe le mode clair et les coins pointus, et inversement.';
     box.appendChild(note);
+
+    // Bouton de réinitialisation : rend au site tous ses réglages
+    // d\u2019origine (accent, thème UI, mode, coins, saison, Forum,
+    // raccourcis Torrents), sans rechargement.
+    const c = uiColors();
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.textContent = '↺ Réinitialiser tout (site par défaut)';
+    resetBtn.style.cssText =
+      'width:100%;margin-top:12px;padding:8px;border:1px solid ' + c.btnBorder +
+      ';border-radius:6px;cursor:pointer;font-size:13px;background:transparent;color:' + c.text + ';';
+    resetBtn.addEventListener('click', () => {
+      resetAllToDefaults();
+      // les interrupteurs visibles repeignent l\u2019état réinitialisé
+      for (const sw of box.querySelectorAll('button[role="switch"]')) {
+        if (sw._paint) sw._paint();
+      }
+    });
+    box.appendChild(resetBtn);
   }
 
   // ------------------------------------------------------------
@@ -1371,6 +1403,10 @@
   const ICON_SUN_S = heroIcon(SUN_D, 'w-4 h-4');
   // Chevron droit — indique les sections ouvertes depuis les Réglages
   const ICON_CHEVRON_RIGHT_S = heroIcon('m8.25 4.5 7.5 7.5-7.5 7.5', 'w-4 h-4');
+  // Cloche de notifications (heroicons bell) — pour l'option
+  // « Masquer les notifications »
+  const BELL_D = 'M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9';
+  const ICON_BELL = heroIcon(BELL_D);
 
   // ------------------------------------------------------------
   // Tweaks d'interface (v2.0) : lien Forum sorti du menu
@@ -1388,6 +1424,18 @@
 
   function isTorrentsMove() {
     return !!GM_getValue('torrentsMove', false);
+  }
+
+  // Masquer la cloche de notifications de l'entête (et donc sa
+  // pastille d'événements non lus) ; le tiroir mobile garde toutes
+  // ses entrées — le masquage est scopé à l'entête.
+  function isNotificationsHidden() {
+    return GM_getValue('notificationsHidden', false) === true;
+  }
+
+  function toggleNotificationsHidden() {
+    GM_setValue('notificationsHidden', !isNotificationsHidden());
+    refreshTweaksStyle(); // pose/retire la règle display:none
   }
 
   // Style du trigger « Torrents » du site, réutilisé pour le lien Forum
@@ -1423,6 +1471,18 @@
         // n'existe que dans le menu Torrents et le tiroir mobile — ce
         // sélecteur, scopé aux popovers, ne touche donc que le menu)
         '[data-reka-popper-content-wrapper] .my-2.border-t.border-muted { display: none !important; }'
+      );
+    }
+    if (isNotificationsHidden()) {
+      // La cloche = NotificationsBellButton du bundle : un <button>
+      // identifiable par son scopeId (data-v-7c2341ce, unique dans le
+      // bundle) et son icône i-heroicons-bell. La pastille d'événements
+      // non lus est son enfant : elle disparaît avec lui. Scopé à
+      // l'entête : le tiroir mobile garde toutes ses entrées, et le
+      // bouton messages (ancre /messages) n'est pas touché.
+      parts.push(
+        'header button[data-v-7c2341ce] { display: none !important; }',
+        'header button:has(.i-heroicons-bell) { display: none !important; }'
       );
     }
     if (!tweaksStyleEl) {
@@ -1529,6 +1589,33 @@
     const on = !isTorrentsMove();
     GM_setValue('torrentsMove', on);
     applyTorrentsMove(on);
+  }
+
+  // Tout remettre aux réglages par défaut du site : accent vert
+  // d'origine, neutres teintés par défaut, aucun thème UI, mode
+  // sombre natif, coins du site, thème saisonnier réactivé,
+  // Forum et raccourcis Torrents remis dans leurs menus.
+  function resetAllToDefaults() {
+    GM_setValue('accentColor', '');
+    GM_setValue('tintNeutrals', true);
+    GM_setValue('uiTheme', '');
+    GM_setValue('lightMode', false);
+    GM_setValue('sharpCorners', false);
+    GM_setValue('seasonalOff', false);
+    GM_setValue('forumMove', false);
+    GM_setValue('torrentsMove', false);
+    GM_setValue('notificationsHidden', false);
+    // Applications visuelles. La saison est le dernier mot : elle
+    // est réactivée et reprend la main (DA sombre, arrondis siens).
+    applyLightMode(false);
+    applySharpCorners(false);
+    applyForumMove(false);
+    applyTorrentsMove(false);
+    // vide aussi currentAccent (mémoire interne) et régénère les
+    // styles : le style d'accent est bien retiré
+    chooseAccent('');
+    applyUiTheme('');
+    applySeasonalOff(false);
   }
 
   // Réinjection après un re-render Vue de l'entête/de la barre
